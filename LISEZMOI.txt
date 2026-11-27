@@ -17,6 +17,7 @@ TRAFIC EN TEMPS RÉEL ET VÉHICULE AUTORISÉ (clé HERE)
  gagner plus de 10 min (réglable), voies bus/taxi en mode "Véhicule autorisé", prix réels des péages.
 
 Sources utilisées (gratuites, sans clé) :
+- Bornes : base nationale IRVE intégrée (hors ligne) ; OpenStreetMap hors de France
 - Itinéraires : Valhalla (OpenStreetMap, voiture / taxi / bus), repli OSRM ; HERE si clé (trafic)
 - Bornes : OpenStreetMap via Overpass
 - Adresses : Base Adresse Nationale + Photon
@@ -50,3 +51,23 @@ B) HOME ASSISTANT (si vous l'utilisez déjà avec l'intégration Kia/Hyundai "ki
  2. Profil HA > Sécurité > Jetons d'accès longue durée > Créer un jeton.
  3. Dans l'app : URL de Home Assistant (accessible depuis l'extérieur, en HTTPS), jeton,
     et le nom de l'entité batterie (ex. sensor.ioniq_5_ev_battery_level).
+
+------------------------------------------------------------
+DONNÉES HORS LIGNE (bornes, zones de danger, carte de France)
+------------------------------------------------------------
+- bornes.json      : base nationale IRVE (data.gouv.fr), regroupée par station (47 327 stations au 27/11/2026).
+                     Les stations à accès réservé sont exclues. Utilisée pour le calcul des recharges,
+                     sans connexion. Hors de France métropolitaine, l'app complète avec OpenStreetMap.
+- radars.json      : liste des radars fixes (data.gouv.fr, 12/2025). L'app ne montre JAMAIS l'emplacement
+                     d'un radar : elle signale des zones de danger (4 km autoroute, 2 km route, 500 m en ville),
+                     conformément au décret n° 2012-3.
+- carte-france.json: carte des départements, affichée sans réseau (les DOM-TOM, dessinés en encarts, sont ignorés).
+
+Mettre à jour (sur un PC avec Python) :
+  python outils/maj_bornes.py consolidation-etalab-schema-irve-statique-....csv bornes.json
+  python outils/maj_radars.py liste-des-radars.csv radars.json 2026-06
+Puis déposer les nouveaux fichiers sur GitHub. Dans sw.js, incrémenter DATA ('elecroute-data-v2'…)
+pour que les téléphones récupèrent la nouvelle version.
+
+Limite : le calcul d'un NOUVEL itinéraire nécessite le réseau. Un guidage déjà lancé continue sans
+réseau (tracé, instructions, bornes, zones de danger, carte).

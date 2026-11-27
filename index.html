@@ -154,6 +154,12 @@ html.dark .seg button.on{background:#636366}
 .nb-actions button{flex:1;height:46px;border-radius:12px;background:var(--fill);font-weight:600;color:var(--blue)}
 .nb-actions .end{background:var(--red);color:#fff}
 
+.zone{position:fixed;left:10px;right:10px;z-index:41;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:12px;background:#ff9500;color:#fff;font-weight:600;box-shadow:var(--shadow)}
+@media(min-width:760px){.zone{width:420px;right:auto}}
+.zone .lim{width:44px;height:44px;border-radius:50%;background:#fff;color:#1d1d1f;border:5px solid #ff3b30;display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
+.speed{position:fixed;left:14px;z-index:41;width:58px;height:58px;border-radius:50%;background:var(--card);color:var(--text);display:grid;place-items:center;text-align:center;font-weight:800;font-size:20px;line-height:1;box-shadow:var(--shadow)}
+.speed small{display:block;font-size:10px;font-weight:600;color:var(--text2)}
+.speed.over{background:#ff3b30;color:#fff}.speed.over small{color:#fff}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translate(-50%,-150%);z-index:100;background:var(--card);color:var(--text);padding:10px 16px;border-radius:14px;box-shadow:var(--shadow);font-size:14.5px;max-width:90vw;transition:transform .3s;text-align:center}
 .toast.show{transform:translate(-50%,0)}
 .loader{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(0,0,0,.15)}
@@ -204,6 +210,8 @@ html.dark .seg button.on{background:#636366}
     <div class="nav-road" id="navRoad"></div>
   </div>
 </div>
+<div class="zone hidden" id="zoneBox"><div class="lim hidden" id="zoneLim"></div><div><div id="zoneT">Zone de danger</div><div id="zoneS" style="font-weight:500;font-size:13.5px;opacity:.92"></div></div></div>
+<div class="speed hidden" id="speedBox"><div><span id="speedV">0</span><small>km/h</small></div></div>
 <div class="nav-bottom hidden" id="navBottom">
   <div class="nb-stats">
     <div><b id="nbEta">--:--</b><small>arrivée</small></div>
@@ -284,6 +292,23 @@ html.dark .seg button.on{background:#636366}
       <div class="row"><label>Arriver à la borne avec au moins</label><input type="number" id="pMin" inputmode="numeric"><span class="unit">%</span></div>
       <div class="row"><label>Recharger jusqu’à</label><input type="number" id="pTarget" inputmode="numeric"><span class="unit">%</span></div>
       <div class="row"><label>Détour max vers une borne</label><input type="number" id="pDetour" step="0.5" inputmode="decimal"><span class="unit">km</span></div>
+    </div>
+
+    <div class="group-title">Alertes de conduite</div>
+    <div class="group">
+      <div class="row"><label>Zones de danger</label><label class="sw" style="flex:none"><input type="checkbox" id="pZones"><span></span></label></div>
+      <div class="row"><label>Alerte de dépassement de vitesse</label><label class="sw" style="flex:none"><input type="checkbox" id="pOver"><span></span></label></div>
+    </div>
+    <div class="group-foot">Conforme à la réglementation française : l’app signale des zones de danger (environ 4 km sur autoroute, 2 km sur route, 500 m en ville), jamais l’emplacement précis d’un radar.</div>
+
+    <div class="group-title">Fond de carte</div>
+    <div class="seg" id="segBase"><button data-v="auto">Automatique</button><button data-v="online">Détaillé</button><button data-v="offline">France (hors ligne)</button></div>
+    <div class="group-foot">Automatique : carte détaillée en ligne, et carte de France intégrée quand il n’y a pas de réseau.</div>
+
+    <div class="group-title">Données hors ligne</div>
+    <div class="group">
+      <div class="row"><span class="lbl">Bornes (base IRVE)</span><span class="val" id="dBornes">—</span></div>
+      <div class="row"><span class="lbl">Zones de danger</span><span class="val" id="dRadars">—</span></div>
     </div>
 
     <div class="group-title">Coûts</div>
@@ -378,7 +403,7 @@ const D2R=Math.PI/180;
 function load(k,d){try{const v=localStorage.getItem(k);return v?Object.assign(structuredClone(d),JSON.parse(v)):structuredClone(d)}catch(e){return structuredClone(d)}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 let P=load('er_profile',DEFAULT_PROFILE), F=load('er_filters',DEFAULT_FILTERS);
-for(const [k,v] of Object.entries({here:'',mode:'car',auth:'taxi',city:'auto',cityThr:5,trafThr:10}))if(P[k]==null)P[k]=v;
+for(const [k,v] of Object.entries({zones:true,over:true,base:'auto',here:'',mode:'car',auth:'taxi',city:'auto',cityThr:5,trafThr:10}))if(P[k]==null)P[k]=v;
 P.live=Object.assign({prov:'none',worker:'',key:'',ha:'',haTok:'',haSoc:'',haRange:'',haLoc:''},P.live||{});
 F.brands=Object.assign(Object.fromEntries(BRANDS.map(b=>[b.k,true])),F.brands);
 const hav=(a1,o1,a2,o2)=>{const dA=(a2-a1)*D2R,dO=(o2-o1)*D2R;const x=Math.sin(dA/2)**2+Math.cos(a1*D2R)*Math.cos(a2*D2R)*Math.sin(dO/2)**2;return 12742*Math.asin(Math.sqrt(x))};
@@ -397,7 +422,9 @@ function isDark(){return P.theme==='dark'||(P.theme==='auto'&&mq.matches)}
 function applyTheme(){
   const d=isDark();document.documentElement.classList.toggle('dark',d);
   $('#themeColor').setAttribute('content',d?'#000000':'#f2f2f7');
-  if(tiles)map.removeLayer(tiles);
+  if(tiles)map.removeLayer(tiles);tiles=null;
+  drawFrance(d);
+  if(P.base==='offline'||!navigator.onLine&&P.base==='auto'){tiles=null;document.querySelectorAll('#segTheme button').forEach(b=>b.classList.toggle('on',b.dataset.v===P.theme));if(state.plans)drawRoutes();return}
   // Fond de carte sans clé : OpenFreeMap (vectoriel, Positron / Dark) ; repli : tuiles OpenStreetMap.
   let ok=false;
   try{if(L.maplibreGL&&window.maplibregl&&maplibregl.supported?.()!==false){tiles=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/'+(d?'dark':'positron'),attribution:'© <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);ok=true}}catch(e){ok=false}
@@ -407,6 +434,22 @@ function applyTheme(){
   if(state.plans)drawRoutes();
 }
 mq.addEventListener?.('change',()=>{if(P.theme==='auto')applyTheme()});
+
+/* ---------------- Carte de France intégrée (hors ligne) ---------------- */
+let franceLayer=null,franceData=null;
+function drawFrance(dark){
+  if(!franceData)return;
+  if(!map.getPane('france')){map.createPane('france');map.getPane('france').style.zIndex=150}
+  if(franceLayer)map.removeLayer(franceLayer);
+  // Les DOM et collectivités d'outre-mer sont dessinés en encarts (position non géographique) : on ne garde que la métropole.
+  const feats=franceData.features.filter(f=>f.properties&&f.properties['Code Dept']&&!String(f.properties['Code Dept']).startsWith('97'));
+  franceLayer=L.geoJSON({type:'FeatureCollection',features:feats},{pane:'france',interactive:false,
+    style:()=>({color:dark?'#48484a':'#c7c7cc',weight:1,fillColor:dark?'#1c1c1e':'#ffffff',fillOpacity:1})}).addTo(map);
+  map.getContainer().style.background=dark?'#0a1a2a':'#cfe3f5';
+}
+async function loadFrance(){try{franceData=await (await fetch('carte-france.json')).json();drawFrance(isDark())}catch(e){}}
+window.addEventListener('online',()=>{if(P.base==='auto')applyTheme()});
+window.addEventListener('offline',()=>{if(P.base==='auto')applyTheme();toast('Hors connexion : carte de France, bornes et zones de danger restent disponibles. Le calcul d’un nouvel itinéraire nécessite le réseau.',6000)});
 
 /* ---------------- Carte ---------------- */
 const map=L.map('map',{zoomControl:false}).setView([46.6,2.4],6);
@@ -645,6 +688,17 @@ function thin(pts,stepKm){const o=[pts[0]];let last=0;for(const p of pts){if(p[2
 // Recherche par tronçons de 200 km (2 en parallèle) ; si la puissance mini ≥ 50 kW, seules les bornes rapides sont téléchargées.
 const FAST_NET='ionity|electra|fastned|tesla|allego|totalenergies|total energies|izivia|corri-door|powerdot|power dot|zunder|atlante|lidl|leclerc|vianeo|engie';
 async function stationsAlong(models,onProgress){
+  if(DATA.bornes){
+    const rKm=(+P.detour||2);const pts=models.flatMap(m=>thin(m.pts,1));
+    const local=localStations(pts,rKm);
+    const outside=models.map(m=>({...m,pts:m.pts.filter(p=>!inMetro(p[0],p[1]))})).filter(m=>m.pts.length>10);
+    onProgress?.(1,1);
+    if(!outside.length||!navigator.onLine)return local;
+    try{const far=await stationsAlongOSM(outside.map(m=>({...m,pts:m.pts.map((p,i)=>[p[0],p[1],i*0.1])})),null);return local.concat(far)}catch(e){const r=local;r.partial=true;return r}
+  }
+  return stationsAlongOSM(models,onProgress);
+}
+async function stationsAlongOSM(models,onProgress){
   const R=Math.max(500,Math.round((+P.detour||2)*1000));
   const fastOnly=(+F.minPower||0)>=50;
   const chunks=[];
@@ -697,10 +751,41 @@ function parseStations(els){
   }
   return out;
 }
+/* ---------------- Données hors ligne : bornes IRVE et zones de danger ---------------- */
+const DATA={bornes:null,radars:null,bGrid:null,rGrid:null};
+const CELL=0.1,cellKey=(la,lo)=>Math.floor(la/CELL)+':'+Math.floor(lo/CELL);
+function gridOf(arr){const g=new Map();arr.forEach((o,i)=>{const k=cellKey(o.lat,o.lon);let c=g.get(k);if(!c)g.set(k,c=[]);c.push(i)});return g}
+function nearCells(grid,la,lo,rKm){const out=[];const dla=Math.ceil(rKm/111/CELL),dlo=Math.ceil(rKm/(111*Math.cos(la*D2R))/CELL);const a=Math.floor(la/CELL),o=Math.floor(lo/CELL);
+  for(let i=a-dla;i<=a+dla;i++)for(let j=o-dlo;j<=o+dlo;j++){const c=grid.get(i+':'+j);if(c)out.push(c)}return out}
+async function loadData(){
+  try{const j=await (await fetch('bornes.json')).json();
+    DATA.bornes=j.s.map((r,i)=>({id:'irve'+i,lat:r[0],lon:r[1],pw:r[2]||(r[6]&3?50:22),est:!r[2],b:BRK_MAP[j.brands[r[3]]]||'other',op:j.ops[r[4]]||'',cap:r[5],dc:!!(r[6]&3),ccs:!!(r[6]&1),chademo:!!(r[6]&2),free:!!(r[6]&8),h24:!!(r[6]&32),price:r[7],
+      name:r[8]||(BR[BRK_MAP[j.brands[r[3]]]||'other'].k==='other'?(j.ops[r[4]]||'Borne de recharge'):BR[BRK_MAP[j.brands[r[3]]]].n),addr:r[9]||'',src:'irve'}));
+    DATA.bGrid=gridOf(DATA.bornes);DATA.bVer=j.v;
+  }catch(e){}
+  try{const j=await (await fetch('radars.json')).json();DATA.radars=j.r.map(r=>({lat:r[0],lon:r[1],vma:r[2],t:j.types[r[3]]}));DATA.rGrid=gridOf(DATA.radars);DATA.rVer=j.v}catch(e){}
+  fillData();
+}
+const BRK_MAP=Object.fromEntries(BRANDS.map(b=>[b.k,b.k]));
+function fillData(){
+  const f=n=>n.toLocaleString('fr-FR');
+  if($('#dBornes'))$('#dBornes').textContent=DATA.bornes?`${f(DATA.bornes.length)} stations · ${new Date(DATA.bVer).toLocaleDateString('fr-FR')}`:'indisponibles';
+  if($('#dRadars'))$('#dRadars').textContent=DATA.radars?`${f(DATA.radars.length)} points · ${DATA.rVer.split('-').reverse().join('/')}`:'indisponibles';
+}
+const inMetro=(la,lo)=>la>41.2&&la<51.2&&lo>-5.3&&lo<9.7;
+// Bornes proches d'un ensemble de points (km)
+function localStations(points,rKm){
+  if(!DATA.bornes)return [];
+  const seen=new Set(),out=[];
+  for(const p of points)for(const c of nearCells(DATA.bGrid,p[0],p[1],rKm))for(const i of c){if(seen.has(i))continue;const s=DATA.bornes[i];if(hav(p[0],p[1],s.lat,s.lon)<=rKm+0.5){seen.add(i);out.push(s)}}
+  return out;
+}
+
 const passFilter=s=>F.brands[s.b]!==false&&s.pw>=(+F.minPower||0);
 function priceFor(s){
   const sub=parseFloat(String(P.subs?.[s.b]??'').replace(',','.'));
   if(sub>0)return {p:sub,src:'abonnement'};
+  if(s.free)return {p:0,src:'gratuit'};
   if(s.price)return {p:s.price,src:'tarif borne'};
   return {p:BR[s.b].p,src:'tarif public estimé'};
 }
@@ -847,7 +932,7 @@ function stationPopup(s,extra=''){
   const b=BR[s.b],pr=priceFor(s);
   return `<b>${esc(s.name)}</b><br><span style="color:${b.c}">●</span> ${esc(b.n)}${s.op&&b.k==='other'?' · '+esc(s.op):''}<br>
   ${s.pw?Math.round(s.pw)+' kW'+(s.est?' (estimé)':''):'Puissance inconnue'}${s.cap?' · '+s.cap+' point(s)':''}<br>
-  ${pr.p.toFixed(2).replace('.',',')} €/kWh <span style="color:var(--text2)">(${pr.src})</span>${s.addr?'<br><span style="color:var(--text2)">'+esc(s.addr)+'</span>':''}${extra}`;
+  ${s.src==='irve'?`<span style="color:var(--text2)">${[s.ccs&&'CCS',s.chademo&&'CHAdeMO',s.h24&&'24h/24'].filter(Boolean).join(' · ')}</span><br>`:''}${pr.p.toFixed(2).replace('.',',')} €/kWh <span style="color:var(--text2)">(${pr.src})</span>${s.addr?'<br><span style="color:var(--text2)">'+esc(s.addr)+'</span>':''}${extra}`;
 }
 function drawRoutes(){
   state.layers.clearLayers();state.stLayer.clearLayers();
@@ -860,6 +945,7 @@ function drawRoutes(){
   }
   const cur=pl[state.sel];
   drawJams(cur.m,state.layers);
+  if(!cur.m.zones)cur.m.zones=computeZones(cur.m);drawZones(cur.m,state.layers);
   if(F.show)for(const s of cur.cands){L.circleMarker([s.lat,s.lon],{radius:6,color:'#fff',weight:2,fillColor:BR[s.b].c,fillOpacity:1}).bindPopup(stationPopup(s)).addTo(state.stLayer)}
   cur.stops.forEach((st,i)=>L.marker([st.s.lat,st.s.lon],{icon:L.divIcon({className:'pin',html:`<div style="background:${BR[st.s.b].c}">${i+1}</div>`,iconSize:[28,28],iconAnchor:[14,14]}),zIndexOffset:500})
     .bindPopup(stationPopup(st.s,`<br><b>Arrêt ${i+1}</b> : ${Math.round(st.socIn)} % → ${Math.round(st.socOut)} % · ${fmtDur(st.chargeSec)} · ${euro(st.cost)}`)).addTo(state.stLayer));
@@ -954,10 +1040,10 @@ function openExternal(app){
 /* ---------------- Bornes autour (zone visible) ---------------- */
 $('#bNearby').onclick=async()=>{
   if(map.getZoom()<10)return toast('Zoomez davantage pour afficher les bornes de la zone');
-  const b=map.getBounds();loading(true,'Recherche des bornes…');
+  const b=map.getBounds(),c=b.getCenter();const local=DATA.bornes&&inMetro(c.lat,c.lng);
+  if(!local)loading(true,'Recherche des bornes…');
   try{
-    const j=await overpass(`[out:json][timeout:60];nwr["amenity"="charging_station"](${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()});out center tags;`);
-    const st=parseStations(j.elements).filter(passFilter);
+    const st=(local?DATA.bornes.filter(s=>b.contains([s.lat,s.lon])):parseStations((await overpass(`[out:json][timeout:60];nwr["amenity"="charging_station"](${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()});out center tags;`)).elements)).filter(passFilter);
     state.nearLayer.clearLayers();
     st.forEach(s=>L.circleMarker([s.lat,s.lon],{radius:7,color:'#fff',weight:2,fillColor:BR[s.b].c,fillOpacity:1}).bindPopup(stationPopup(s,`<br><a href="#" onclick="goTo(${s.lat},${s.lon},'${esc(s.name).replace(/'/g,'’')}');return false">Itinéraire vers cette borne</a>`)).addTo(state.nearLayer));
     toast(st.length+' borne(s) correspondant à vos filtres');
@@ -965,6 +1051,52 @@ $('#bNearby').onclick=async()=>{
   finally{loading(false)}
 };
 window.goTo=(lat,lon,name)=>{state.to={label:name,lat,lon};$('#to').value=name;map.closePopup();$('#sheet').classList.remove('min');if(!state.from)useMyPos()};
+
+/* ---------------- Zones de danger (conformes : pas de position précise) ---------------- */
+function computeZones(m){
+  if(!DATA.radars)return [];
+  const near=new Set(),zones=[];
+  for(const p of thin(m.pts,0.5))for(const c of nearCells(DATA.rGrid,p[0],p[1],0.6))for(const i of c)near.add(i);
+  for(const i of near){
+    const r=DATA.radars[i];const cos=Math.cos(r.lat*D2R);let best=1e9,bi=0;
+    for(let k=0;k<m.pts.length-1;k++){const q=m.pts[k];const dy=q[0]-r.lat;if(Math.abs(dy)>0.02)continue;const [d,t]=project(r.lat,r.lon,q,m.pts[k+1]);if(d<best){best=d;bi=k+t}}
+    if(best>45)continue;
+    const k0=Math.floor(bi),q0=m.pts[k0],q1=m.pts[Math.min(k0+1,m.pts.length-1)],km=q0[2]+(q1[2]-q0[2])*(bi-k0);
+    const st=m.steps.find(s=>s._start<=k0&&k0<s._end);
+    const motor=(st&&st._motor)||r.vma>=110;
+    const urban=!motor&&(r.vma&&r.vma<=50||r.t==='ETU'||r.t==='ETFR');
+    const L=motor?4:urban?0.5:2;
+    zones.push({a:Math.max(0,km-L/2),b:Math.min(m.km,km+L/2),vma:r.vma||null});
+  }
+  zones.sort((x,y)=>x.a-y.a);
+  const merged=[];for(const z of zones){const l=merged[merged.length-1];if(l&&z.a<=l.b){l.b=Math.max(l.b,z.b);l.vma=l.vma&&z.vma?Math.min(l.vma,z.vma):(l.vma||z.vma)}else merged.push({...z})}
+  return merged;
+}
+function kmToIdx(m,km){let lo=0,hi=m.pts.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(m.pts[mid][2]<km)lo=mid+1;else hi=mid}return lo}
+function drawZones(m,layer){
+  if(!P.zones)return;
+  for(const z of m.zones||[]){L.polyline(m.pts.slice(kmToIdx(m,z.a),kmToIdx(m,z.b)+1).map(q=>[q[0],q[1]]),{color:'#ff9500',weight:9,opacity:.45,dashArray:'2 10',lineCap:'butt',interactive:false}).addTo(layer)}
+}
+function navZones(speed){
+  const box=$('#zoneBox');const km=nav.km||0;
+  const sp=speed!=null&&speed>=0?Math.round(speed*3.6):null;
+  $('#speedBox').classList.toggle('hidden',sp==null);if(sp!=null)$('#speedV').textContent=sp;
+  let over=false;
+  if(!P.zones||!nav.m.zones){box.classList.add('hidden');$('#speedBox').classList.remove('over');return}
+  const z=nav.m.zones.find(z=>km<=z.b&&km>=z.a-0.4);
+  if(!z){box.classList.add('hidden');$('#speedBox').classList.remove('over');return}
+  box.style.top=($('#navTop').getBoundingClientRect().bottom+8)+'px';
+  $('#speedBox').style.top=($('#navTop').getBoundingClientRect().bottom+8+box.offsetHeight+8)+'px';
+  box.classList.remove('hidden');
+  const inZ=km>=z.a;
+  $('#zoneT').textContent=inZ?'Zone de danger':'Zone de danger dans '+fmtKm(z.a-km);
+  $('#zoneS').textContent=inZ?'Restez vigilant · encore '+fmtKm(z.b-km):'Sur '+fmtKm(z.b-z.a);
+  $('#zoneLim').classList.toggle('hidden',!z.vma);if(z.vma)$('#zoneLim').textContent=z.vma;
+  const key='z'+z.a.toFixed(2);
+  if(!nav.said[key]){nav.said[key]=1;speak(inZ?'Zone de danger':'Zone de danger dans '+(z.a-km<1?Math.round((z.a-km)*1000/50)*50+' mètres':'1 kilomètre')+(z.vma?', vitesse limitée à '+z.vma:''))}
+  if(P.over&&z.vma&&sp!=null&&inZ&&sp>z.vma+2){over=true;if(!nav.said[key+'o']||Date.now()-nav.said[key+'o']>20000){nav.said[key+'o']=Date.now();speak('Attention à votre vitesse')}}
+  $('#speedBox').classList.toggle('over',over);
+}
 
 /* ---------------- Guidage ---------------- */
 const nav={active:false};
@@ -1020,7 +1152,7 @@ function stopNav(){
   try{nav.wake?.release()}catch(e){}
   try{speechSynthesis.cancel()}catch(e){}
   $('#sheet').classList.remove('hidden');$('#fabs').classList.remove('hidden');
-  $('#navTop').classList.add('hidden');$('#navBottom').classList.add('hidden');
+  $('#navTop').classList.add('hidden');$('#navBottom').classList.add('hidden');$('#zoneBox').classList.add('hidden');$('#speedBox').classList.add('hidden');
   if(state.me){map.removeLayer(state.me);state.me=null}
   drawRoutes();
 }
@@ -1087,6 +1219,8 @@ function updateNavUI(lat,lon,heading,speed){
   if(ahead.length){const s=ahead[0];nb.classList.remove('hidden');nb.innerHTML=`<div class="num" style="background:${BR[s.s.b].c}">⚡</div><div><b>${esc(s.s.name)}</b><br><span style="color:var(--text2)">dans ${fmtKm(s.km-(nav.km||0))} · ${Math.round(s.s.pw)} kW · recharge ${Math.round(s.socIn)} → ${Math.round(s.socOut)} %</span></div>`;
     if(s.km-(nav.km||0)<2&&!nav.said['st'+s.km]){nav.said['st'+s.km]=1;speak('Arrêt recharge dans 2 kilomètres : '+s.s.name)}}
   else nb.classList.add('hidden');
+  if(!m.zones)m.zones=computeZones(m);
+  navZones(speed);
   if(remKm<0.03||(si>=steps.length-1&&distM<30)){speak('Vous êtes arrivé à destination');toast('Arrivé à destination 🎉');stopNav();return}
   const z=steps[si]._motor?14:16;
   map.setView([lat,lon],Math.max(map.getZoom()<12?z:map.getZoom(),12),{animate:true});
@@ -1181,12 +1315,16 @@ function fillSegs(){
   document.querySelectorAll('#segMode button').forEach(b=>b.classList.toggle('on',b.dataset.v===P.mode));
   document.querySelectorAll('#segAuth button').forEach(b=>b.classList.toggle('on',b.dataset.v===P.auth));
   document.querySelectorAll('#segCity button').forEach(b=>b.classList.toggle('on',b.dataset.v===P.city));
+  document.querySelectorAll('#segBase button').forEach(b=>b.classList.toggle('on',b.dataset.v===P.base));
 }
 [['segMode','mode'],['segAuth','auth'],['segCity','city']].forEach(([id,k])=>document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{P[k]=b.dataset.v;fillSegs();save('er_profile',P);if(k==='mode'&&state.models&&!nav.active)$('#bGo').click();if(k==='mode'&&b.dataset.v==='auth'&&!P.here?.trim())toast('Voies réservées via OpenStreetMap (sans trafic). Une clé HERE ajoute le trafic en direct.',5000)}));
 $('#pHere').addEventListener('input',e=>{P.here=e.target.value.trim()});
+$('#pZones').onchange=e=>{P.zones=e.target.checked;save('er_profile',P);if(state.plans)drawRoutes()};
+$('#pOver').onchange=e=>{P.over=e.target.checked;save('er_profile',P)};
+document.querySelectorAll('#segBase button').forEach(b=>b.onclick=()=>{P.base=b.dataset.v;save('er_profile',P);fillSegs();applyTheme()});
 fillSegs();
 function fillProfile(){
-  fillLive();fillSegs();$('#pHere').value=P.here||'';
+  fillLive();fillSegs();fillData();$('#pHere').value=P.here||'';$('#pZones').checked=!!P.zones;$('#pOver').checked=!!P.over;
   $('#pCar').value=P.car;for(const [id,k] of Object.entries(PF))$('#'+id).value=P[k];$('#pHomeOn').checked=!!P.homeOn;
   $('#pSubs').innerHTML=BRANDS.filter(b=>b.k!=='other').map(b=>`<div class="row"><span class="bdot" style="background:${b.c}"></span><label>${esc(b.n)}</label><input type="number" step="0.01" inputmode="decimal" data-sub="${b.k}" placeholder="${b.p.toFixed(2)}" value="${P.subs?.[b.k]??''}"><span class="unit">€/kWh</span></div>`).join('');
   document.querySelectorAll('[data-sub]').forEach(el=>el.oninput=()=>{P.subs=P.subs||{};const v=el.value.trim();if(v)P.subs[el.dataset.sub]=v;else delete P.subs[el.dataset.sub]});
@@ -1211,6 +1349,7 @@ $('#socRange').onchange=()=>{save('er_profile',P);replan()};
 
 /* ---------------- Démarrage ---------------- */
 getPos({timeout:8000}).then(p=>{if(!state.from){state.from={label:'Ma position',lat:p.coords.latitude,lon:p.coords.longitude};$('#from').value='Ma position'}map.setView([p.coords.latitude,p.coords.longitude],11);showMe(p.coords.latitude,p.coords.longitude)}).catch(()=>{});
+loadFrance();loadData();
 if(/[?&]enode=linked/.test(location.search)){history.replaceState(null,'',location.pathname);toast('Véhicule connecté via Enode ✓')}
 if(P.live.prov!=='none')liveRefresh(true);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
